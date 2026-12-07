@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signedIn(){return request.auth!=null;}
+  function profile(){return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;}
+  function memberOf(propertyId){return signedIn() && profile().tenantId==propertyId;}
+  function isManager(propertyId){return memberOf(propertyId) && profile().role in ['admin','manager'];}
+  function canReadDoc(propertyId,documentId){return memberOf(propertyId) && (profile().role in ['admin','manager','accountant','viewer'] || (profile().role=='collector' && documentId in ['params','bats','locs','pay']) || (profile().role=='maintenance' && documentId in ['params','bats','locs','chg','trv']) || (profile().role=='custom' && profile().permissions!=null && profile().permissions.read is list && profile().permissions.read.hasAny([documentId])));}
+  function canWriteDoc(propertyId,documentId){return memberOf(propertyId) && profile().role!='tenant' && (profile().role in ['admin','manager'] || (profile().role=='accountant' && documentId in ['pay','chg','trv','bail']) || (profile().role=='collector' && documentId=='pay') || (profile().role=='maintenance' && documentId in ['chg','trv']) || (profile().role=='custom' && profile().permissions!=null && profile().permissions.write is list && profile().permissions.write.hasAny([documentId,'*'])));}
+  match /users/{uid}{allow read:if signedIn() && request.auth.uid==uid;allow create,update,delete:if false;}
+  match /tenants/{propertyId}/rl/{documentId}{allow read:if canReadDoc(propertyId,documentId);allow create,update,delete:if canWriteDoc(propertyId,documentId);}
+  match /tenants/{propertyId}/occupants/{uid}{
+   allow read:if signedIn() && memberOf(propertyId) && (request.auth.uid==uid || isManager(propertyId));
+   allow create,update,delete:if isManager(propertyId);
+   match /payments/{paymentId}{allow read:if signedIn() && memberOf(propertyId) && (request.auth.uid==uid || isManager(propertyId));allow create,update,delete:if isManager(propertyId);}
+   match /requests/{requestId}{
+    allow read:if signedIn() && memberOf(propertyId) && (request.auth.uid==uid || isManager(propertyId));
+    allow create:if signedIn() && memberOf(propertyId) && request.auth.uid==uid && request.resource.data.keys().hasOnly(['type','description','status','createdAt']) && request.resource.data.type is string && request.resource.data.description is string && request.resource.data.description.size()>0 && request.resource.data.status=='Nouvelle';
+    allow update,delete:if isManager(propertyId);
+   }
+  }
+  match /{document=**}{allow read,write:if false;}
+ }
+}

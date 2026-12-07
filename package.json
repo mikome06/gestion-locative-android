@@ -1,0 +1,12 @@
+{
+  "name": "gestion-locative-functions",
+  "description": "Administration sécurisée des comptes Gestion locative",
+  "private": true,
+  "engines": { "node": "20" },
+  "main": "index.js",
+  "scripts": { "serve": "firebase emulators:start --only functions,firestore,auth", "deploy": "firebase deploy --only functions" },
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "firebase-functions": "^6.1.2"
+  }
+}
